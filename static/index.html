@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Fieldbook — Crop health check-in</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Fieldbook home">
+        <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M25.4 5.7C14 6 7.2 9.5 7.2 17.2c0 3.5 2.3 5.8 5.7 5.8 7.5 0 11.6-7.5 12.5-17.3Z"/><path d="M5.2 27.1c3.4-7.2 9-11.2 16.9-14.4"/></svg></span>
+        <span>fieldbook<span class="brand-dot">.</span></span>
+      </a>
+      <div class="workspace-label">YOUR DASHBOARD</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span> Season overview <span class="nav-active-dot"></span></a>
+        <a class="nav-item" href="#follow-ups"><span class="nav-icon">☷</span> Field follow-up</a>
+        <a class="nav-item" href="#scenarios"><span class="nav-icon">☀</span> Weather what-if</a>
+        <a class="nav-item" href="#field-data"><span class="nav-icon">▤</span> All records</a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-foot">
+        <div class="dataset-chip"><span class="live-pulse"></span> LOCAL DATA</div>
+        <p>Research fieldbook<br>Crop health &amp; weather</p>
+        <a href="/README.md" class="help-link">About this project <span>↗</span></a>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Fieldbook</span><span class="crumb-slash">/</span><strong>Season check-in</strong></div>
+        <div class="top-actions">
+          <!-- <div class="status-pill"><span class="live-pulse"></span> Dataset ready</div> -->
+          <!-- <a class="top-link" href="/README.md">Project notes</a> -->
+        </div>
+      </header>
+
+      <div class="page-wrap">
+        <section class="page-heading" id="overview">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> SEASON CHECK-IN</div>
+            <h1>A good place to start your field checks.</h1>
+            <p class="subtitle">A practical look at the crop records, readings and weather changes worth a closer look.</p>
+          </div>
+          <div class="heading-controls">
+            <label class="filter-label" for="crop-filter">Crop</label>
+            <select id="crop-filter" class="select-control"><option value="all">All crops</option><option>Wheat</option><option>Maize</option><option>Rice</option></select>
+            <label class="filter-label stage-filter-label" for="stage-filter">Growth stage</label>
+            <select id="stage-filter" class="select-control stage-select"><option value="all">All stages</option></select>
+          </div>
+        </section>
+
+        <section class="kpi-grid" aria-label="Dataset summary">
+          <article class="kpi-card">
+            <div class="kpi-top"><span>RECORDS IN VIEW</span><span class="kpi-icon icon-leaf">⌁</span></div>
+            <div class="kpi-value" id="kpi-rows">—</div>
+            <div class="kpi-foot"><span class="foot-muted">after crop and stage filters</span></div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top"><span>MARKED FOR FOLLOW-UP</span><span class="kpi-icon icon-health">!</span></div>
+            <div class="kpi-value" id="kpi-review">—</div>
+            <div class="kpi-foot"><span class="health-key"><i></i>Observed unhealthy label</span></div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top"><span>AVERAGE RECORDED YIELD</span><span class="kpi-icon icon-yield">⌁</span></div>
+            <div class="kpi-value"><span id="kpi-yield">—</span><span class="value-unit">kg/ha</span></div>
+            <div class="kpi-foot"><span class="foot-muted">recorded value · not a yield forecast</span></div>
+          </article>
+          <article class="kpi-card climate-kpi">
+            <div class="kpi-top"><span>AVERAGE AIR TEMPERATURE</span><span class="kpi-icon icon-temp">°</span></div>
+            <div class="kpi-value"><span id="kpi-temp">—</span><span class="value-unit">°C</span></div>
+            <div class="kpi-foot"><span class="foot-muted">current filtered records</span><span class="climate-mark">↗</span></div>
+          </article>
+        </section>
+
+        <section class="analysis-grid">
+          <article class="panel crop-panel">
+            <div class="panel-heading">
+              <div><span class="section-kicker">CROP CHECK</span><h2>How crops are doing</h2></div>
+              <span class="panel-note"><i class="legend-dot healthy-dot"></i> Healthy <i class="legend-dot stress-dot"></i> Needs a look</span>
+            </div>
+            <div id="crop-chart" class="crop-chart" role="img" aria-label="Health proportion by crop"></div>
+            <div class="chart-axis"><span>0%</span><span>50%</span><span>100%</span></div>
+            <div class="chart-footnote"><span class="footnote-mark">i</span> Share of records with each observed health label.</div>
+          </article>
+
+          <article class="panel followup-panel" id="follow-ups">
+            <div class="panel-heading">
+              <div><span class="section-kicker">A SHORT LIST TO START WITH</span><h2>Worth checking in person</h2></div>
+              <span id="followup-total" class="followup-total">— records</span>
+            </div>
+            <div id="followup-list" class="followup-list"><div class="empty-state">Loading field notes…</div></div>
+            <button id="show-reviews" class="text-button">See all records marked for follow-up <span>→</span></button>
+            <div class="evidence-note"><span class="note-icon">i</span><span>Cues are based on readings in this dataset. Confirm conditions in the field before taking action.</span></div>
+          </article>
+        </section>
+
+        <section class="panel scenario-panel" id="scenarios">
+          <div class="panel-heading scenario-heading">
+            <div><span class="section-kicker">PLAN AHEAD</span><h2>Try a warmer, drier season</h2><p class="panel-description">Compare the current records with a weather what-if. These are exploratory estimates, not a forecast.</p></div>
+            <div class="scenario-presets" aria-label="Weather presets">
+              <button class="preset-button active" data-temp="1.5" data-rain="-20">Warmer &amp; drier</button>
+              <button class="preset-button" data-temp="3" data-rain="0">Hotter</button>
+              <button class="preset-button" data-temp="0" data-rain="-20">Less rain</button>
+            </div>
+            <div class="scenario-controls">
+              <label for="temp-range">Temperature <strong id="temp-value">+1.5°C</strong></label>
+              <input id="temp-range" type="range" min="0" max="3" step="0.5" value="1.5">
+              <div class="range-ends"><span>Baseline</span><span>+3°C</span></div>
+            </div>
+            <div class="scenario-controls rain-control">
+              <label for="rain-range">Rainfall <strong id="rain-value">−20%</strong></label>
+              <input id="rain-range" type="range" min="-50" max="20" step="10" value="-20">
+              <div class="range-ends"><span>−50%</span><span>+20%</span></div>
+            </div>
+            <button id="run-scenario" class="primary-button">Compare seasons</button>
+          </div>
+          <div class="scenario-legend"><span><i class="legend-dot baseline-dot"></i> Current conditions</span><span><i class="legend-dot scenario-dot"></i> Changed conditions</span><span class="uncertainty-key">Estimated share of healthy records</span></div>
+          <div class="scenario-results">
+            <div id="scenario-chart" class="scenario-chart" role="img" aria-label="Baseline and scenario crop health probability comparison"></div>
+            <div class="stress-summary">
+              <div id="stress-cards" class="stress-cards"></div>
+              <div class="scenario-readouts">
+                <div class="uncertainty-readout"><span>Estimated yield change</span><strong id="yield-change-value">—</strong></div>
+                <div class="uncertainty-readout"><span>Model-to-model variation</span><strong id="uncertainty-value">—</strong></div>
+              </div>
+            </div>
+          </div>
+          <div class="scenario-caveat"><span class="caveat-icon">i</span><span>This compares the same records under changed weather inputs. It is not a seasonal forecast; variation is across three baseline model fits, not MC-Dropout.</span></div>
+        </section>
+
+        <section class="panel field-panel" id="field-data">
+          <div class="panel-heading field-heading">
+            <div><span class="section-kicker">FIELD NOTES</span><h2>Records to review</h2><p class="panel-description">Records marked for follow-up are shown first.</p></div>
+            <div class="field-actions">
+              <select id="health-filter" class="select-control compact-select" aria-label="Filter by health"><option value="all">All records</option><option value="0">Needs follow-up</option><option value="1">Healthy label</option></select>
+              <button id="export-button" class="secondary-button"><span>↓</span> Download CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>RECORD</th><th>CROP</th><th>STAGE</th><th>HEALTH LABEL</th><th>REVIEW CUE</th><th>AIR TEMP</th><th>SOIL MOISTURE</th><th>PEST DAMAGE</th><th>NDVI</th><th>YIELD</th></tr></thead>
+              <tbody id="field-table"><tr><td class="loading-cell" colspan="10">Loading field records…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="table-footer"><span id="table-count">—</span><div class="pagination"><button id="page-prev" aria-label="Previous page">‹</button><span id="page-label">1</span><button id="page-next" aria-label="Next page">›</button></div></div>
+        </section>
+
+        <footer class="page-footer">
+          <span>FIELD BOOK <span class="footer-dot">•</span> DATASET EXPLORER</span>
+          <span>Model estimates are a baseline; the proposed CAGA-Net model is not loaded.</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
