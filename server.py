@@ -1,8 +1,7 @@
-"""Local crop-health dashboard backed by agriculture_dataset.csv."""
+"""Local crop-health dashboard backed by agriculture_cleaned.csv."""
 
 from __future__ import annotations
 
-import csv
 import json
 import logging
 import os
@@ -16,7 +15,9 @@ from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostin
 
 
 ROOT = Path(__file__).resolve().parent
-DATA_PATH = ROOT / "agriculture_dataset.csv"
+DATA_PATH = Path(os.environ.get("AGRICULTURE_DATA", ROOT / "agriculture_cleaned.csv"))
+if not DATA_PATH.is_absolute():
+    DATA_PATH = ROOT / DATA_PATH
 STATIC_PATH = ROOT / "static"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("DASHBOARD_PORT", "8000"))
@@ -164,6 +165,45 @@ def _predict_yield(frame: pd.DataFrame) -> np.ndarray:
     return YIELD_MODEL.predict(matrix)
 
 
+PESTICIDE_NOTE = (
+    "Review only; identify pest or weed species and follow local agricultural "
+    "advice, crop-growth-stage guidance, label requirements, and safety rules."
+)
+
+
+def pesticide_recommendation(row: pd.Series) -> tuple[str, str]:
+    """Create a conservative pesticide category suggestion for a field record."""
+    if int(row["Crop_Health_Label"]) == 1:
+        return "No pesticide suggested", "Observed health label is healthy."
+
+    pest_damage = float(row["Pest_Damage"])
+    weed_coverage = float(row["Weed_Coverage"])
+    crop_stress = float(row["Crop_Stress_Indicator"])
+    pest_hotspot = int(row["Pest_Hotspots"]) if pd.notna(row["Pest_Hotspots"]) else 0
+
+    reasons = []
+    if pest_hotspot == 1 or pest_damage >= 75:
+        reasons.append("high pest indicator")
+    if weed_coverage >= 3.9:
+        reasons.append("high weed coverage")
+    if crop_stress >= 75:
+        reasons.append("high crop-stress reading")
+
+    if pest_hotspot == 1 and weed_coverage >= 3.9:
+        return "Integrated pest and weed review", "; ".join(reasons)
+    if pest_damage >= 75 or pest_hotspot == 1:
+        return "Pest-control category after field identification", "; ".join(reasons)
+    if weed_coverage >= 3.9:
+        return "Weed-control category after species identification", "; ".join(reasons)
+    if pest_damage >= 50:
+        return "Low-impact pest-monitoring and IPM review", "; ".join(reasons)
+    if weed_coverage >= 1.6:
+        return "Mechanical or targeted weed-review", "; ".join(reasons)
+    if crop_stress >= 75:
+        return "Check water and nutrient stress before pesticide use", "; ".join(reasons)
+    return "Continue field observation; no pesticide suggested", "No severe pest or weed indicator."
+
+
 def _filtered_data(query: dict[str, list[str]]) -> pd.DataFrame:
     data = DATA
     crop = query.get("crop", ["all"])[0]
@@ -188,6 +228,7 @@ def _overview(query: dict[str, list[str]]) -> dict[str, object]:
             "rows": 0, "healthy_rate": None, "mean_yield": None, "mean_temp": None,
             "review_count": int((review_data["Crop_Health_Label"] == 0).sum()),
             "crops": [], "groups": [], "metrics": {}, "stages": [],
+            "source": DATA_PATH.name,
         }
     crop_rows = []
     for crop in CROPS:
@@ -208,6 +249,7 @@ def _overview(query: dict[str, list[str]]) -> dict[str, object]:
         "mean_temp": _json_number(data["Temperature"].mean(), 1),
         "crops": crop_rows,
         "stages": sorted(str(v) for v in DATA["Crop_Growth_Stage"].dropna().unique()),
+        "source": DATA_PATH.name,
     }
 
 
@@ -283,7 +325,8 @@ def _field_rows(query: dict[str, list[str]]) -> list[dict[str, object]]:
     fields = [
         "Crop_Type", "Crop_Growth_Stage", "Temperature", "Humidity", "Rainfall",
         "Soil_Moisture", "NDVI", "Pest_Damage", "Crop_Stress_Indicator",
-        "Expected_Yield", "Crop_Health_Label", "_review_score",
+        "Weed_Coverage", "Pest_Hotspots", "Expected_Yield",
+        "Crop_Health_Label", "_review_score",
     ]
     page = data.iloc[offset:offset + limit]
     rows = []
@@ -299,6 +342,7 @@ def _field_rows(query: dict[str, list[str]]) -> list[dict[str, object]]:
             cues.append("Low vegetation-index reading")
         if not cues:
             cues.append("Check field against observed health label")
+        pesticide, pesticide_reason = pesticide_recommendation(row)
         values = {key: _json_number(row[key], 2) for key in fields if key not in {
             "Crop_Type", "Crop_Growth_Stage", "Crop_Health_Label", "_review_score",
         }}
@@ -309,6 +353,9 @@ def _field_rows(query: dict[str, list[str]]) -> list[dict[str, object]]:
             "health": int(row["Crop_Health_Label"]),
             "review_score": _json_number(row["_review_score"], 0),
             "review_cues": cues,
+            "pesticide_recommendation": pesticide,
+            "pesticide_reason": pesticide_reason,
+            "pesticide_safety_note": PESTICIDE_NOTE,
             **values,
         })
     return rows
@@ -342,10 +389,36 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"rows": _field_rows(query), "total": len(_filtered_data(query))})
             elif parsed.path == "/api/export":
                 data = add_stress_indices(_filtered_data(query))
-                body = data.to_csv(index=False).encode("utf-8")
-                self._send(200, "text/csv; charset=utf-8", body)
+                recommendations = []
+                for _, row in data.iterrows():
+                    pesticide, reason = pesticide_recommendation(row)
+                    recommendations.append({
+                        "Pesticide_Recommendation": pesticide,
+                        "Pesticide_Reason": reason,
+                        "Pesticide_Safety_Note": PESTICIDE_NOTE,
+                    })
+                export = data.reset_index(drop=True).copy()
+                recommendation_frame = pd.DataFrame(recommendations)
+                export = pd.concat([export, recommendation_frame], axis=1)
+                body = export.to_csv(index=False).encode("utf-8")
+                filename = "fieldbook_records_with_recommendations.csv"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
             elif parsed.path == "/api/health":
-                self._json({"ok": True, "rows": int(len(DATA))})
+                null_count = int(DATA.isna().sum().sum())
+                duplicate_count = int(DATA.duplicated().sum())
+                self._json({
+                    "ok": True,
+                    "rows": int(len(DATA)),
+                    "source": DATA_PATH.name,
+                    "null_count": null_count,
+                    "duplicate_count": duplicate_count,
+                })
             else:
                 self._serve_static(parsed.path)
         except (ValueError, IndexError) as exc:

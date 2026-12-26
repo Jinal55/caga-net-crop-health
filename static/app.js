@@ -22,6 +22,9 @@ function showError(error) {
 }
 
 function renderOverview(data) {
+  document.querySelectorAll("[data-dataset-source]").forEach((element) => {
+    element.textContent = data.source || "agriculture_cleaned.csv";
+  });
   $("#kpi-rows").textContent = formatNumber(data.rows);
   $("#kpi-review").textContent = formatNumber(data.review_count);
   $("#kpi-yield").textContent = formatNumber(data.mean_yield, 1);
@@ -58,6 +61,7 @@ async function refreshFollowups() {
       </div>
       <div class="followup-cues">${row.review_cues.slice(0, 2).map((cue) =>
         `<span class="cue-tag">${escapeHtml(cue)}</span>`).join("")}</div>
+      <div class="pesticide-cue"><span>Pesticide review:</span> ${escapeHtml(row.pesticide_recommendation)}</div>
       <button class="followup-open" data-crop="${escapeHtml(row.crop)}" data-stage="${escapeHtml(row.stage)}">See records</button>
     </article>`).join("");
   list.querySelectorAll(".followup-open").forEach((button) => {
@@ -96,7 +100,6 @@ function renderScenario(data) {
   const chart = $("#scenario-chart");
   if (!rows.length) {
     chart.innerHTML = '<div class="empty-state">No crops match the selected filter.</div>';
-    $("#stress-cards").innerHTML = "";
     $("#uncertainty-value").textContent = "—";
     $("#yield-change-value").textContent = "—";
     return;
@@ -111,12 +114,6 @@ function renderScenario(data) {
       <span class="scenario-pct">${row.scenario.toFixed(1)}%<small class="scenario-delta">${row.change > 0 ? "+" : ""}${row.change.toFixed(1)} pp</small></span>
     </div>`).join("");
   const average = (key) => rows.reduce((sum, row) => sum + row[key], 0) / rows.length;
-  $("#stress-cards").innerHTML = [
-    ["MEAN VPD", `${average("vpd").toFixed(2)} kPa`],
-    ["THERMAL DEV.", `${average("thermal_deviation").toFixed(1)}°C`],
-    ["ARIDITY INDEX", average("aridity").toFixed(2)],
-    ["WATER-HEAT", average("water_heat_stress").toFixed(1)],
-  ].map(([label, value]) => `<div class="stress-card"><span>${label}</span><strong>${value}</strong></div>`).join("");
   $("#uncertainty-value").textContent = `${average("spread").toFixed(2)} pp`;
   const yieldChange = average("yield_change");
   $("#yield-change-value").textContent = `${yieldChange > 0 ? "+" : ""}${yieldChange.toFixed(1)} kg/ha`;
@@ -139,7 +136,7 @@ async function refreshFields() {
   state.total = data.total;
   const body = $("#field-table");
   if (!data.rows.length) {
-    body.innerHTML = '<tr><td class="loading-cell" colspan="10">No records match these filters.</td></tr>';
+    body.innerHTML = '<tr><td class="loading-cell" colspan="11">No records match these filters.</td></tr>';
   } else {
     body.innerHTML = data.rows.map((row) => `
       <tr>
@@ -152,6 +149,7 @@ async function refreshFields() {
         <td>${formatNumber(row.Pest_Damage, 0)}</td>
         <td>${formatNumber(row.NDVI, 2)}</td>
         <td>${formatNumber(row.Expected_Yield, 0)}</td>
+        <td class="pesticide-cell">${escapeHtml(row.pesticide_recommendation)}</td>
       </tr>`).join("");
   }
   $("#table-count").textContent = `${formatNumber(state.total)} records`;
@@ -163,7 +161,7 @@ async function refreshFields() {
 async function runScenario() {
   const button = $("#run-scenario");
   button.disabled = true;
-  button.textContent = "Comparing…";
+  button.textContent = "Comparing";
   const delta = Number($("#temp-range").value);
   const rainFactor = 1 + Number($("#rain-range").value) / 100;
   try {
@@ -175,7 +173,7 @@ async function runScenario() {
     showError(error);
   } finally {
     button.disabled = false;
-    button.textContent = "Compare seasons";
+    button.textContent = "Compare";
   }
 }
 
